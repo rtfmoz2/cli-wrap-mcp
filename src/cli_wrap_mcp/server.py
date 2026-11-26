@@ -126,7 +126,7 @@ def register_job_tool(mcp, tool: ToolSpec, jobs: JobManager) -> None:
             return f"error: {exc}"
         trace = calltrace.Call(_tool.name + "_start", arguments, argv)
         reply = jobs.start(_tool, argv, extra_env=trace.env)
-        trace.end(reply.splitlines()[0] if reply else "started")
+        trace.end(reply.splitlines()[0] if reply else "started", ok=not reply.startswith("error"))
         return reply
 
     start_fn = _make_tool_fn(f"tool_{tool.name}_start", tool, invoke_start)

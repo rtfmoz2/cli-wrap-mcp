@@ -7,7 +7,7 @@ variables only, any program can take part):
     3f9a1c   MCP client called "smoke" {"edition": "debian-13", "host": "mac"}
     3f9a1c     MCP server called "lanerun -lane mac ... -- tester smoke debian-13"
     3f9a1c       ...the command's own lines, if it takes part...
-    3f9a1c       ← exit 0 (0.02s)
+    3f9a1c       ← exit 2 (0.02s)        (only when it failed: success is silent)
 
 CALLTRACE is the file (1: ~/.cache/calltrace.log, under XDG_CACHE_HOME if
 set). Each call gets a new uid (CALLTRACE_ID), which starts each of its
@@ -73,9 +73,10 @@ class Call:
                 "CALLTRACE_ANNOUNCED": "1",
             }
 
-    def end(self, outcome: str) -> None:
-        """Note how the call ended (its exit status, a timeout, a refusal)."""
-        if self.path is not None:
+    def end(self, outcome: str, ok: bool = False) -> None:
+        """Note how the call ended (its exit status, a timeout, a refusal),
+        only if it failed: success is silent."""
+        if self.path is not None and not ok:
             _write(self.path, self.uid, self.at, f"← {outcome} ({time.monotonic() - self.t0:.2f}s)")
 
 

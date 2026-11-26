@@ -1,6 +1,7 @@
 """The call trace (CALLTRACE): each tool call writes the MCP client's call,
-its arguments as sent, the command the server ran and how it ended, under
-one uid per call, and passes the command the trace's variables.
+its arguments as sent, the command the server ran and, if it failed, how
+it ended (success is silent), under one uid per call, and passes the
+command the trace's variables.
 
 Run: uv run pytest
 """
@@ -72,7 +73,7 @@ class CallTraceTest(unittest.TestCase):
         self.assertEqual(texts[0], '  MCP client called "smoke" {"edition": "debian-13", "host": "mac"}')
         self.assertTrue(texts[1].startswith('    MCP server called "'), texts[1])
         self.assertIn("debian-13 mac", texts[1])
-        self.assertTrue(texts[2].startswith("      ← exit 0 ("), texts[2])
+        self.assertEqual(len(texts), 2, "a call that exited 0 writes no end")
         # The command was given the trace's variables, to nest its own lines.
         self.assertEqual(json.loads(out), {
             "CALLTRACE_ID": uid, "CALLTRACE_DEPTH": "2",

@@ -163,7 +163,7 @@ def run_sync(
             trace.end(f"failed to start: {exc}")
         return f"error: failed to execute {argv!r}: {exc}"
     if trace:
-        trace.end(f"exit {proc.returncode}")
+        trace.end(f"exit {proc.returncode}", ok=proc.returncode == 0)
     if dest is not None:
         meta = _invocation_meta(tool, argv, started_at, proc.returncode)
         try:
