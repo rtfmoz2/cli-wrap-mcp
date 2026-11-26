@@ -75,7 +75,8 @@ class CallTraceTest(unittest.TestCase):
         self.assertIn("debian-13 mac", texts[1])
         self.assertEqual(len(texts), 2, "a call that exited 0 writes no end")
         # The command was given the trace's variables, to nest its own lines.
-        self.assertEqual(json.loads(out), {
+        env = json.loads(out)
+        self.assertEqual({k: v for k, v in env.items() if k != "CALLTRACE_SPAN"}, {
             "CALLTRACE_ID": uid, "CALLTRACE_DEPTH": "2",
             "CALLTRACE_CALLER": "MCP server", "CALLTRACE_ANNOUNCED": "1",
         })
@@ -107,24 +108,42 @@ class CallTraceTest(unittest.TestCase):
         f = self.file.with_name("trace.audit.log")
         return [json.loads(l) for l in f.read_text().splitlines()] if f.exists() else []
 
-    def test_audit_has_every_event(self):
+    def test_audit_spans(self):
         call(self.server, "smoke", {"edition": "a", "host": "mac"})
         call(self.server, "fails", {})
         call(self.server, "smoke", {"edition": "a", "host": "pc"})
-        es = self.audit()
-        got = [(e["source"], e["event"], e.get("tool") or (e.get("command") or [None])[0] and "command" or e.get("of"), e.get("exit")) for e in es]
+        rs = self.audit()
+        got = [(r["type"], r.get("kind") or r.get("name") or r["status"]["code"]) for r in rs]
         self.assertEqual(got, [
-            ("MCP server", "call", "smoke", None), ("MCP server", "call", "command", None), ("MCP server", "end", Path(sys.executable).name, 0),
-            ("MCP server", "call", "fails", None), ("MCP server", "call", "command", None), ("MCP server", "end", Path(sys.executable).name, 3),
-            ("MCP server", "call", "smoke", None), ("MCP server", "end", "smoke", None),
+            ("span_start", "server"), ("span_start", "client"), ("span_end", "OK"), ("span_end", "OK"),
+            ("span_start", "server"), ("span_start", "client"), ("span_end", "ERROR"), ("span_end", "ERROR"),
+            ("span_start", "server"), ("span_event", "refused"), ("span_end", "ERROR"),
         ])
-        self.assertEqual(es[0]["arguments"], {"edition": "a", "host": "mac"}, "the arguments as sent")
-        self.assertEqual(es[1]["command"][-2:], ["a", "mac"], "the command as run, an array")
-        self.assertTrue(es[-1]["outcome"].startswith("refused: "))
-        self.assertEqual([e["depth"] for e in es[:3]], [1, 2, 3])
-        self.assertEqual({e["id"] for e in es}, {u for u, _ in self.lines()}, "the same uids as the trace")
+        for r in rs:
+            self.assertEqual(r["source"], "MCP server")
+            for k in ("trace_id", "span_id", "time"):
+                self.assertTrue(r[k], k)
+        tool, cmd = rs[0], rs[1]
+        self.assertEqual(tool["attributes"], {"mcp.tool.name": "smoke", "mcp.tool.arguments": {"edition": "a", "host": "mac"}})
+        self.assertNotIn("parent_span_id", tool)
+        self.assertEqual(cmd["parent_span_id"], tool["span_id"], "the command is part of the tool call")
+        self.assertEqual(cmd["attributes"]["process.command_args"][-2:], ["a", "mac"], "the command as run, an array")
+        self.assertEqual([rs[2]["span_id"], rs[3]["span_id"]], [cmd["span_id"], tool["span_id"]], "each end is its span's")
+        self.assertEqual(rs[2]["attributes"]["process.exit.code"], 0)
+        self.assertEqual(rs[6]["attributes"]["process.exit.code"], 3)
+        self.assertEqual(rs[6]["status"]["message"], "exit 3")
+        self.assertTrue(rs[10]["status"]["message"].startswith("refused: "))
+        for r in rs:
+            if r["type"] == "span_end":
+                self.assertTrue(r["attributes"]["summary"], "a summary, always")
+        self.assertEqual({r["trace_id"] for r in rs}, {u for u, _ in self.lines()}, "the same ids as the trace")
         raw = self.file.with_name("trace.audit.log").read_text()
-        self.assertIn(f'"id":"{es[0]["id"]}"', raw, "compact JSON, greppable as the other programs write it")
+        self.assertIn(f'"trace_id":"{rs[0]["trace_id"]}"', raw, "compact JSON, greppable as the other programs write it")
+
+    def test_command_gets_its_span(self):
+        out = call(self.server, "smoke", {"edition": "a", "host": "mac"})
+        cmd = self.audit()[1]
+        self.assertEqual(json.loads(out)["CALLTRACE_SPAN"], cmd["span_id"])
 
     def test_off(self):
         os.environ.pop("CALLTRACE")
