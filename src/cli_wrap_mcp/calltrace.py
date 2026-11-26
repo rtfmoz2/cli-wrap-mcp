@@ -15,9 +15,8 @@ contract (environment variables only: any program can take part):
   OpenTelemetry's span model and names: the request a span the client
   sent (span_start, kind client, mcp.tool.name, mcp.tool.arguments),
   written on the client's behalf (its source CALLTRACE_CLIENT, default "MCP
-  client"), the server's receiving it its child (kind server), the command
-  a span the server called (kind client, process.command_args), and each
-  one's end (span_end: status OK, or ERROR and why; summary,
+  client"), the command the server ran for it its child (kind client,
+  process.command_args), and each one's end (span_end: status OK, or ERROR and why; summary,
   process.exit.code, duration_s).
 
 CALLTRACE is the trace (1: ~/.cache/calltrace.log, under XDG_CACHE_HOME if
@@ -93,8 +92,9 @@ class Call:
         args = json.dumps(arguments, ensure_ascii=False, default=str)
         # The MCP client can't write its own record: the server writes it on
         # the client's behalf (its source the client, CALLTRACE_CLIENT, e.g.
-        # "MCP client (LMS API)"): the request, as sent. The server's own span
-        # receiving it is its child.
+        # "MCP client (LMS API)"): the request, as sent. What the server runs
+        # for it is its child (no span of the server's own between them: it
+        # does one thing per request, so one added nothing).
         self.client = os.environ.get("CALLTRACE_CLIENT") or "MCP client"
         _write(self.path, self.uid, d + 1, f"{self.client} called {json.dumps(tool)} {args}")
         self.client_span = secrets.token_hex(4)
@@ -102,14 +102,11 @@ class Call:
                      source=self.client, name=tool, kind="client", attributes={
                          "mcp.tool.name": tool,
                          "mcp.tool.arguments": json.loads(json.dumps(arguments, default=str))})
-        self.tool_span = secrets.token_hex(4)
-        self._record("span_start", self.tool_span, parent_span_id=self.client_span,
-                     name=tool, kind="server", attributes={"mcp.tool.name": tool})
         if argv is not None:
             _write(self.path, self.uid, d + 2, f"MCP server called {json.dumps(shlex.join(argv))}")
             self.cmd_span = secrets.token_hex(4)
             self.name = os.path.basename(argv[0])
-            self._record("span_start", self.cmd_span, parent_span_id=self.tool_span, name=self.name,
+            self._record("span_start", self.cmd_span, parent_span_id=self.client_span, name=self.name,
                          kind="client", attributes={"process.command_args": list(argv)})
             self.at = d + 3
             self.env = {
@@ -140,14 +137,13 @@ class Call:
             if code is not None:
                 attrs["process.exit.code"] = code
             self._record("span_end", self.cmd_span, status=status, attributes=attrs)
-            summary = f"ran {self.name}, which exited {code}" if code is not None else outcome
         else:
-            self._record("span_event", self.tool_span, name="refused", attributes={"message": outcome})
-            summary = "refused"
-        self._record("span_end", self.tool_span, status=status, attributes={"summary": summary, "duration_s": took})
-        # And the client's, on its behalf: the reply it got.
+            self._record("span_event", self.client_span, name="refused", attributes={"message": outcome})
+        # And the request's, on the client's behalf: the reply it got.
+        reply = "refused" if not self.cmd_span else f"the reply to {self.tool}, {self.name} having exited {code}" \
+            if code is not None else f"the reply to {self.tool}: {outcome}"
         self._record("span_end", self.client_span, source=self.client, status=status,
-                     attributes={"summary": f"got the reply to {self.tool}", "duration_s": took})
+                     attributes={"summary": reply, "duration_s": took})
         if not ok:
             _write(self.path, self.uid, self.at, f"← {outcome} ({took:.2f}s)")
 
