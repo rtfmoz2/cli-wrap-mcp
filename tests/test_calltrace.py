@@ -112,7 +112,7 @@ class CallTraceTest(unittest.TestCase):
         call(self.server, "fails", {})
         call(self.server, "smoke", {"edition": "a", "host": "pc"})
         es = self.audit()
-        got = [(e["by"], e["event"], e.get("tool") or (e.get("command") or [None])[0] and "command" or e.get("of"), e.get("exit")) for e in es]
+        got = [(e["source"], e["event"], e.get("tool") or (e.get("command") or [None])[0] and "command" or e.get("of"), e.get("exit")) for e in es]
         self.assertEqual(got, [
             ("MCP server", "call", "smoke", None), ("MCP server", "call", "command", None), ("MCP server", "end", Path(sys.executable).name, 0),
             ("MCP server", "call", "fails", None), ("MCP server", "call", "command", None), ("MCP server", "end", Path(sys.executable).name, 3),
