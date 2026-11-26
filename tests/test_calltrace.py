@@ -123,6 +123,8 @@ class CallTraceTest(unittest.TestCase):
         self.assertTrue(es[-1]["outcome"].startswith("refused: "))
         self.assertEqual([e["depth"] for e in es[:3]], [1, 2, 3])
         self.assertEqual({e["id"] for e in es}, {u for u, _ in self.lines()}, "the same uids as the trace")
+        raw = self.file.with_name("trace.audit.log").read_text()
+        self.assertIn(f'"id":"{es[0]["id"]}"', raw, "compact JSON, greppable as the other programs write it")
 
     def test_off(self):
         os.environ.pop("CALLTRACE")
