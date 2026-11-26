@@ -96,7 +96,9 @@ class Call:
         entry = {"id": self.uid, "time": time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime())
                  + f".{int(time.time() * 1e6) % 1000000:06d}Z", "depth": depth, "by": "MCP server"}
         entry.update({k: v for k, v in fields.items() if v is not None})
-        _append(audit_file(self.path), json.dumps(entry, ensure_ascii=False))
+        # Compact, as the other programs write it, so one grep finds a uid's
+        # entries whoever wrote them.
+        _append(audit_file(self.path), json.dumps(entry, ensure_ascii=False, separators=(",", ":")))
 
     def end(self, outcome: str, ok: bool = False, code: int | None = None) -> None:
         """Note how the call ended (its exit status, a timeout, a refusal):
