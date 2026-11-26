@@ -113,26 +113,31 @@ class CallTraceTest(unittest.TestCase):
         call(self.server, "fails", {})
         call(self.server, "smoke", {"edition": "a", "host": "pc"})
         rs = self.audit()
-        got = [(r["type"], r.get("kind") or r.get("name") or r["status"]["code"]) for r in rs]
+        got = [(r["type"], r["source"], r.get("kind") or r.get("name") or r["status"]["code"]) for r in rs]
+        C, S = "MCP client", "MCP server"
         self.assertEqual(got, [
-            ("span_start", "server"), ("span_start", "client"), ("span_end", "OK"), ("span_end", "OK"),
-            ("span_start", "server"), ("span_start", "client"), ("span_end", "ERROR"), ("span_end", "ERROR"),
-            ("span_start", "server"), ("span_event", "refused"), ("span_end", "ERROR"),
+            ("span_start", C, "client"), ("span_start", S, "server"), ("span_start", S, "client"),
+            ("span_end", S, "OK"), ("span_end", S, "OK"), ("span_end", C, "OK"),
+            ("span_start", C, "client"), ("span_start", S, "server"), ("span_start", S, "client"),
+            ("span_end", S, "ERROR"), ("span_end", S, "ERROR"), ("span_end", C, "ERROR"),
+            ("span_start", C, "client"), ("span_start", S, "server"), ("span_event", S, "refused"),
+            ("span_end", S, "ERROR"), ("span_end", C, "ERROR"),
         ])
         for r in rs:
-            self.assertEqual(r["source"], "MCP server")
             for k in ("trace_id", "span_id", "time"):
                 self.assertTrue(r[k], k)
-        tool, cmd = rs[0], rs[1]
-        self.assertEqual(tool["attributes"], {"mcp.tool.name": "smoke", "mcp.tool.arguments": {"edition": "a", "host": "mac"}})
-        self.assertNotIn("parent_span_id", tool)
-        self.assertEqual(cmd["parent_span_id"], tool["span_id"], "the command is part of the tool call")
+        req, srv, cmd = rs[0], rs[1], rs[2]
+        self.assertEqual(req["attributes"], {"mcp.tool.name": "smoke", "mcp.tool.arguments": {"edition": "a", "host": "mac"}},
+                         "the request as sent")
+        self.assertNotIn("parent_span_id", req)
+        self.assertEqual(srv["parent_span_id"], req["span_id"], "the server's span receives the client's request")
+        self.assertEqual(cmd["parent_span_id"], srv["span_id"], "the command is part of the server's call")
         self.assertEqual(cmd["attributes"]["process.command_args"][-2:], ["a", "mac"], "the command as run, an array")
-        self.assertEqual([rs[2]["span_id"], rs[3]["span_id"]], [cmd["span_id"], tool["span_id"]], "each end is its span's")
-        self.assertEqual(rs[2]["attributes"]["process.exit.code"], 0)
-        self.assertEqual(rs[6]["attributes"]["process.exit.code"], 3)
-        self.assertEqual(rs[6]["status"]["message"], "exit 3")
-        self.assertTrue(rs[10]["status"]["message"].startswith("refused: "))
+        self.assertEqual([r["span_id"] for r in rs[3:6]], [cmd["span_id"], srv["span_id"], req["span_id"]], "each end is its span's")
+        self.assertEqual(rs[3]["attributes"]["process.exit.code"], 0)
+        self.assertEqual(rs[9]["attributes"]["process.exit.code"], 3)
+        self.assertEqual(rs[9]["status"]["message"], "exit 3")
+        self.assertTrue(rs[16]["status"]["message"].startswith("refused: "))
         for r in rs:
             if r["type"] == "span_end":
                 self.assertTrue(r["attributes"]["summary"], "a summary, always")
@@ -140,9 +145,19 @@ class CallTraceTest(unittest.TestCase):
         raw = self.file.with_name("trace.audit.log").read_text()
         self.assertIn(f'"trace_id":"{rs[0]["trace_id"]}"', raw, "compact JSON, greppable as the other programs write it")
 
+    def test_the_clients_name(self):
+        os.environ["CALLTRACE_CLIENT"] = "MCP client (LMS API)"
+        try:
+            call(self.server, "smoke", {"edition": "a", "host": "mac"})
+        finally:
+            os.environ.pop("CALLTRACE_CLIENT")
+        rs = self.audit()
+        self.assertEqual((rs[0]["source"], rs[-1]["source"]), ("MCP client (LMS API)", "MCP client (LMS API)"))
+        self.assertTrue(self.lines()[0][1].startswith('  MCP client (LMS API) called "smoke"'))
+
     def test_command_gets_its_span(self):
         out = call(self.server, "smoke", {"edition": "a", "host": "mac"})
-        cmd = self.audit()[1]
+        cmd = self.audit()[2]
         self.assertEqual(json.loads(out)["CALLTRACE_SPAN"], cmd["span_id"])
 
     def test_off(self):
