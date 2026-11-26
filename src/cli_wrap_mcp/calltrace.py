@@ -94,7 +94,7 @@ class Call:
 
     def _audit(self, depth: int, **fields) -> None:
         entry = {"id": self.uid, "time": time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime())
-                 + f".{int(time.time() * 1e6) % 1000000:06d}Z", "depth": depth, "by": "MCP server"}
+                 + f".{int(time.time() * 1e6) % 1000000:06d}Z", "depth": depth, "source": "MCP server"}
         entry.update({k: v for k, v in fields.items() if v is not None})
         # Compact, as the other programs write it, so one grep finds a uid's
         # entries whoever wrote them.
