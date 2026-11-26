@@ -230,12 +230,13 @@ server restarts. See [`examples/sleep-job.yml`](examples/sleep-job.yml).
 With `CALLTRACE` set in the server's environment (a file, or `1` for
 `~/.cache/calltrace.log`), every tool call writes what the client asked
 for, with its arguments as sent, the command the server ran for it, and
-how it ended, each line starting with a uid of its own for the call:
+how it ended if it failed (success is silent), each line starting with a
+uid of its own for the call:
 
 ```text
 3f9a1c   MCP client called "smoke" {"edition": "debian-13", "host": "mac"}
 3f9a1c     MCP server called "lanerun -lane mac ... -- tester smoke debian-13 mac"
-3f9a1c       ← exit 0 (0.02s)
+3f9a1c       ← exit 2 (0.02s)
 ```
 
 The command is given `CALLTRACE_ID` (the uid), `CALLTRACE_DEPTH`,
