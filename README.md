@@ -244,10 +244,11 @@ The command is given `CALLTRACE_ID` (the uid), `CALLTRACE_DEPTH`,
 in the same trace (environment variables only; e.g.
 [lanerun](https://github.com/rtfmoz2/lanerun)) nests its own lines under the
 call, and `grep UID` gives the whole chain. A refused call (bad arguments)
-is traced too. Every end, success or failure, also goes to the exits log
-beside the trace (`calltrace.exits.log`), one JSON object a line, for an
-audit of each call. Off, nothing is written and the environment is
-unchanged.
+is traced too. Every event, success or failure, also goes to the audit log
+beside the trace (`calltrace.audit.log`), one JSON object a line: the
+client's call with its arguments, the server's call of the command (an
+array, as run), and its end with its exit status and how long it took.
+Off, nothing is written and the environment is unchanged.
 
 ## Development
 
