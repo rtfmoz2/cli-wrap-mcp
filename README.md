@@ -225,6 +225,26 @@ Job logs and metadata persist under `<root>/jobs/` (the tool's `file_output_dir`
 or the cache dir), so finished jobs remain inspectable (best-effort) even across
 server restarts. See [`examples/sleep-job.yml`](examples/sleep-job.yml).
 
+## Call trace
+
+With `CALLTRACE` set in the server's environment (a file, or `1` for
+`~/.cache/calltrace.log`), every tool call writes what the client asked
+for, with its arguments as sent, the command the server ran for it, and
+how it ended, each line starting with a uid of its own for the call:
+
+```text
+3f9a1c   MCP client called "smoke" {"edition": "debian-13", "host": "mac"}
+3f9a1c     MCP server called "lanerun -lane mac ... -- tester smoke debian-13 mac"
+3f9a1c       ← exit 0 (0.02s)
+```
+
+The command is given `CALLTRACE_ID` (the uid), `CALLTRACE_DEPTH`,
+`CALLTRACE_CALLER` and `CALLTRACE_ANNOUNCED=1`, so a program that takes part
+in the same trace (environment variables only; e.g.
+[lanerun](https://github.com/rtfmoz2/lanerun)) nests its own lines under the
+call, and `grep UID` gives the whole chain. A refused call (bad arguments)
+is traced too. Off, nothing is written and the environment is unchanged.
+
 ## Development
 
 ```sh

@@ -54,8 +54,10 @@ class JobManager:
             raise ParamValidationError(f"invalid job_id: {job_id!r}")
         return self.jobs_dir / job_id
 
-    def start(self, tool: ToolSpec, argv: list[str]) -> str:
-        """コマンドをバックグラウンド起動し、job_id と操作方法を返す。"""
+    def start(self, tool: ToolSpec, argv: list[str], extra_env: dict[str, str] | None = None) -> str:
+        """コマンドをバックグラウンド起動し、job_id と操作方法を返す。
+
+        extra_env: the call trace's variables for the command (calltrace.Call.env)."""
         job_id = new_invocation_id()
         jdir = self.jobs_dir / job_id
         jdir.mkdir(parents=True)
@@ -68,7 +70,7 @@ class JobManager:
                     stdout=out_fp,
                     stderr=err_fp,
                     start_new_session=True,  # cancel で process group ごと止めるため
-                    env=exec_env(tool),
+                    env=exec_env(tool, extra_env),
                 )
             except OSError as exc:
                 return f"error: failed to start {argv!r}: {exc}"

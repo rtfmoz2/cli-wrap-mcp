@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from cli_wrap_mcp.calltrace import Call
 from cli_wrap_mcp.runtime import exec_env, new_invocation_id
 from cli_wrap_mcp.spec import FILE_EXCERPT_BYTES, STDERR_TAIL_BYTES, ToolSpec
 
@@ -91,8 +92,12 @@ def run_sync(
     argv: list[str],
     file_dir: Path | None = None,
     call_dir: Path | None = None,
+    trace: Call | None = None,
 ) -> str:
-    """コマンドを同期実行し、出力の返し方 (inline / truncate / file) を解決した応答を返す。"""
+    """コマンドを同期実行し、出力の返し方 (inline / truncate / file) を解決した応答を返す。
+
+    trace (calltrace.Call): the call's trace, given its variables' environment
+    and its end (the exit status, a timeout, a failure to start)."""
     started_at = datetime.now(timezone.utc).isoformat()
     # per-call 指定 (call_dir = 予約 param file_output_dir) または file mode では、
     # 成否・サイズに関係なく常に全量をファイル化する (証跡: 失敗した実行も記録に残す)
@@ -105,9 +110,11 @@ def run_sync(
             shell=False,
             capture_output=True,
             timeout=tool.timeout_sec,
-            env=exec_env(tool),
+            env=exec_env(tool, trace.env if trace else None),
         )
     except subprocess.TimeoutExpired as exc:
+        if trace:
+            trace.end(f"timed out after {tool.timeout_sec}s")
         msg = f"error: command timed out after {tool.timeout_sec}s: {argv!r}"
         if dest is not None:
             # timeout でも捕捉済みの部分出力を best-effort で証跡に残す
@@ -121,7 +128,11 @@ def run_sync(
                 msg += f"\n(failed to save partial output: {write_exc})"
         return msg
     except OSError as exc:
+        if trace:
+            trace.end(f"failed to start: {exc}")
         return f"error: failed to execute {argv!r}: {exc}"
+    if trace:
+        trace.end(f"exit {proc.returncode}")
     if dest is not None:
         meta = _invocation_meta(tool, argv, started_at, proc.returncode)
         try:

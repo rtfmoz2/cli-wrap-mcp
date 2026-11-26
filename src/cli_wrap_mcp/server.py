@@ -6,6 +6,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from cli_wrap_mcp import calltrace
 from cli_wrap_mcp.execution import run_sync
 from cli_wrap_mcp.jobs import JobManager
 from cli_wrap_mcp.rendering import render_argv
@@ -93,9 +94,11 @@ def register_tool(
             try:
                 argv = render_argv(_tool, arguments)
             except ParamValidationError as exc:
+                calltrace.refused(_tool.name, arguments, str(exc))
                 return f"error: {exc}"
             print(f"cliwrap: exec {argv!r}", file=sys.stderr)
-            return run_sync(_tool, argv, file_dir=file_dir, call_dir=call_dir)
+            trace = calltrace.Call(_tool.name, arguments, argv)
+            return run_sync(_tool, argv, file_dir=file_dir, call_dir=call_dir, trace=trace)
 
         fn = _make_tool_fn(f"tool_{tool.name}", tool, invoke, inject_output_dir=True)
         description = (
@@ -119,8 +122,12 @@ def register_job_tool(mcp, tool: ToolSpec, jobs: JobManager) -> None:
         try:
             argv = render_argv(_tool, arguments)
         except ParamValidationError as exc:
+            calltrace.refused(_tool.name + "_start", arguments, str(exc))
             return f"error: {exc}"
-        return jobs.start(_tool, argv)
+        trace = calltrace.Call(_tool.name + "_start", arguments, argv)
+        reply = jobs.start(_tool, argv, extra_env=trace.env)
+        trace.end(reply.splitlines()[0] if reply else "started")
+        return reply
 
     start_fn = _make_tool_fn(f"tool_{tool.name}_start", tool, invoke_start)
 

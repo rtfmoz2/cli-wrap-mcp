@@ -18,11 +18,12 @@ def new_invocation_id() -> str:
     return time.strftime("%Y%m%dT%H%M%S") + "-" + uuid.uuid4().hex[:6]
 
 
-def exec_env(tool: ToolSpec) -> dict[str, str] | None:
+def exec_env(tool: ToolSpec, extra: dict[str, str] | None = None) -> dict[str, str] | None:
     """config の env 強制を反映した実行環境を返す (強制なしなら None = 親環境継承)。
 
-    継承環境の上にマージするので、同名の変数は config 側が常に勝つ。
+    継承環境の上にマージするので、同名の変数は config 側が常に勝つ。extra (the call
+    trace's variables for this call, calltrace.Call.env) goes over both.
     """
-    if not tool.env:
+    if not tool.env and not extra:
         return None
-    return {**os.environ, **tool.env}
+    return {**os.environ, **tool.env, **(extra or {})}
