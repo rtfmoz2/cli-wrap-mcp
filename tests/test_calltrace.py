@@ -103,25 +103,32 @@ class CallTraceTest(unittest.TestCase):
         self.assertTrue(self.lines()[0][1].startswith('    MCP client called "smoke"'))
         self.assertEqual(json.loads(out)["CALLTRACE_DEPTH"], "3")
 
-    def exits(self):
-        f = self.file.with_name("trace.exits.log")
+    def audit(self):
+        f = self.file.with_name("trace.audit.log")
         return [json.loads(l) for l in f.read_text().splitlines()] if f.exists() else []
 
-    def test_exits_has_every_end(self):
+    def test_audit_has_every_event(self):
         call(self.server, "smoke", {"edition": "a", "host": "mac"})
         call(self.server, "fails", {})
         call(self.server, "smoke", {"edition": "a", "host": "pc"})
-        es = self.exits()
-        self.assertEqual([(e["who"], e["exit"]) for e in es], [("MCP server", 0), ("MCP server", 3), ("MCP server", None)])
-        self.assertIn("a mac", es[0]["what"], "the command it ran")
-        self.assertTrue(es[2]["outcome"].startswith("refused: "))
+        es = self.audit()
+        got = [(e["by"], e["event"], e.get("tool") or (e.get("command") or [None])[0] and "command" or e.get("of"), e.get("exit")) for e in es]
+        self.assertEqual(got, [
+            ("MCP server", "call", "smoke", None), ("MCP server", "call", "command", None), ("MCP server", "end", Path(sys.executable).name, 0),
+            ("MCP server", "call", "fails", None), ("MCP server", "call", "command", None), ("MCP server", "end", Path(sys.executable).name, 3),
+            ("MCP server", "call", "smoke", None), ("MCP server", "end", "smoke", None),
+        ])
+        self.assertEqual(es[0]["arguments"], {"edition": "a", "host": "mac"}, "the arguments as sent")
+        self.assertEqual(es[1]["command"][-2:], ["a", "mac"], "the command as run, an array")
+        self.assertTrue(es[-1]["outcome"].startswith("refused: "))
+        self.assertEqual([e["depth"] for e in es[:3]], [1, 2, 3])
         self.assertEqual({e["id"] for e in es}, {u for u, _ in self.lines()}, "the same uids as the trace")
 
     def test_off(self):
         os.environ.pop("CALLTRACE")
         out = call(self.server, "smoke", {"edition": "a", "host": "mac"})
         self.assertFalse(self.file.exists())
-        self.assertEqual(self.exits(), [])
+        self.assertEqual(self.audit(), [])
         self.assertEqual(json.loads(out), {})
 
 
